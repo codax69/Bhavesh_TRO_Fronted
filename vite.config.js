@@ -10,7 +10,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: `https://api.bhaveshrto.com`,
+        target: `https://api.bhaveshrto.com/api`,
         changeOrigin: true,
       },
     },
