@@ -186,6 +186,7 @@ jobs:
             LOGGED_IN=1
           fi
 
+          echo "Pulling ${GHCR_IMAGE}:latest"
           if ! GHCR_IMAGE="$GHCR_IMAGE" IMAGE_TAG="latest" docker compose pull; then
             if [ "$GHCR_HAS_PAT" != "true" ]; then
               docker logout ghcr.io >/dev/null 2>&1 || true
@@ -195,7 +196,20 @@ jobs:
                 exit 1
               fi
             else
-              echo "GHCR pull denied with GHCR_TOKEN. Verify GHCR_TOKEN is a Classic PAT (not fine-grained) with read:packages scope (and repo scope if repo is private) and GHCR_USERNAME matches the token owner." >&2
+              case "$GHCR_TOKEN" in
+                github_pat_*)
+                  echo "Error: GHCR_TOKEN is a Fine-Grained PAT (github_pat_*). GHCR requires a Classic PAT (ghp_*) with read:packages scope." >&2
+                  ;;
+              esac
+              GHCR_REPO="${GHCR_IMAGE#ghcr.io/}"
+              GH_USER_TMP=$(mktemp /tmp/gh_user.XXXXXX.json)
+              API_HEADERS=$(printf 'header = "Authorization: Bearer %s"\n' "$GHCR_TOKEN" | curl -sS -D - -o "$GH_USER_TMP" -K - https://api.github.com/user || true)
+              OAUTH_SCOPES=$(printf '%s\n' "$API_HEADERS" | tr -d '\r' | grep -i '^x-oauth-scopes:' || true)
+              TOKEN_LOGIN=$(grep -o '"login"[[:space:]]*:[[:space:]]*"[^"]*"' "$GH_USER_TMP" 2>/dev/null | head -n1 || true)
+              rm -f "$GH_USER_TMP"
+              GHCR_ERR=$(printf 'user = "%s:%s"\n' "$GHCR_USERNAME" "$GHCR_TOKEN" | curl -sS -K - "https://ghcr.io/token?service=ghcr.io&scope=repository:${GHCR_REPO}:pull" | grep -o '"errors":\[[^]]*\]' || true)
+              echo "Token debug -> ${TOKEN_LOGIN:-login:unknown} | ${OAUTH_SCOPES:-no x-oauth-scopes header (fine-grained or invalid token)} | repo=$GHCR_REPO | ${GHCR_ERR:-ghcr:ok}" >&2
+              echo "GHCR pull denied with GHCR_TOKEN. Verify GHCR_TOKEN is a Classic PAT (Tokens classic) with read:packages (and repo if private repo), or set the GitHub package visibility to Public." >&2
               exit 1
             fi
           fi
