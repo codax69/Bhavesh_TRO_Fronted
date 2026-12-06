@@ -108,6 +108,7 @@ jobs:
           SERVER_PORT: ${{ secrets.SERVER_PORT || '22' }}
           SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH || '~/bhavesh-rto-frontend' }}
+          GHCR_HAS_PAT: ${{ secrets.GHCR_TOKEN != '' }}
           GHCR_USERNAME: ${{ secrets.GHCR_TOKEN != '' && (secrets.GHCR_USERNAME || github.repository_owner) || github.actor }}
           GHCR_TOKEN: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
           GHCR_IMAGE: ${{ needs.build-and-push.outputs.image_name }}
@@ -148,8 +149,8 @@ jobs:
 
           # Place docker-compose.yml, pull prebuilt image from GHCR, and recreate container.
           {
-            printf 'export GHCR_IMAGE=%q GHCR_USERNAME=%q GHCR_TOKEN=%q REMOTE_DIR=%q TMP_COMPOSE=%q\n' \
-              "$GHCR_IMAGE" "$GHCR_USERNAME" "$GHCR_TOKEN" "$REMOTE_DIR" "$TMP_COMPOSE"
+            printf 'export GHCR_IMAGE=%q GHCR_USERNAME=%q GHCR_TOKEN=%q GHCR_HAS_PAT=%q REMOTE_DIR=%q TMP_COMPOSE=%q\n' \
+              "$GHCR_IMAGE" "$(printf '%s' "$GHCR_USERNAME" | tr -d '\r\n')" "$(printf '%s' "$GHCR_TOKEN" | tr -d '\r\n')" "$GHCR_HAS_PAT" "$REMOTE_DIR" "$TMP_COMPOSE"
             cat <<'EOF'
           set -euo pipefail
           LOGGED_IN=0
@@ -174,12 +175,31 @@ jobs:
 
           cd "$REMOTE_DIR"
 
+          if [ "$GHCR_HAS_PAT" = "true" ]; then
+            echo "Authenticating to ghcr.io using GHCR_TOKEN secret (user: $GHCR_USERNAME)"
+          else
+            echo "GHCR_TOKEN secret not set; trying GITHUB_TOKEN fallback for ghcr.io pull"
+          fi
+
           if [ -n "${GHCR_TOKEN:-}" ]; then
             printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
             LOGGED_IN=1
           fi
 
-          GHCR_IMAGE="$GHCR_IMAGE" IMAGE_TAG="latest" docker compose pull
+          if ! GHCR_IMAGE="$GHCR_IMAGE" IMAGE_TAG="latest" docker compose pull; then
+            if [ "$GHCR_HAS_PAT" != "true" ]; then
+              docker logout ghcr.io >/dev/null 2>&1 || true
+              LOGGED_IN=0
+              if ! GHCR_IMAGE="$GHCR_IMAGE" IMAGE_TAG="latest" docker compose pull; then
+                echo "GHCR pull denied. Either add a Classic PAT secret GHCR_TOKEN (scopes: read:packages, plus repo if private repo) + GHCR_USERNAME, or set the GitHub package visibility to Public." >&2
+                exit 1
+              fi
+            else
+              echo "GHCR pull denied with GHCR_TOKEN. Verify GHCR_TOKEN is a Classic PAT (not fine-grained) with read:packages scope (and repo scope if repo is private) and GHCR_USERNAME matches the token owner." >&2
+              exit 1
+            fi
+          fi
+
           GHCR_IMAGE="$GHCR_IMAGE" IMAGE_TAG="latest" docker compose up -d --remove-orphans
           docker image prune -f
           docker compose ps
