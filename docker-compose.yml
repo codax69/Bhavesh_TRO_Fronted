@@ -1,0 +1,14 @@
+services:
+  frontend:
+    image: ${GHCR_IMAGE:-ghcr.io/codax69/bhavesh_tro_fronted}:${IMAGE_TAG:-latest}
+    container_name: bhavesh-rto-frontend
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
