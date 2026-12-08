@@ -4,6 +4,28 @@ import api from '../services/api';
 import { toast } from 'sonner';
 import { useLayout } from '../context/LayoutContext';
 import Pagination from '../components/Pagination';
+import WhatsAppSendModal from '../components/WhatsAppSendModal';
+
+function formatShortDate(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+function getCustomerServiceEntries(row) {
+  if (Array.isArray(row.services) && row.services.length) {
+    return row.services;
+  }
+  const cats = (row.categories && row.categories.length ? row.categories : [row.category]).filter(Boolean);
+  return cats.map((cat) => ({
+    key: cat,
+    label: CATEGORY_LABELS[cat] || cat,
+    start_date: null,
+    end_date: null,
+    details: null,
+  }));
+}
 
 const CATEGORY_LABELS = {
   insurance: 'Insurance',
@@ -56,7 +78,7 @@ const FILTERS = [
 
 export default function Receipts() {
   const [pdfLoadingId, setPdfLoadingId] = useState(null);
-  const [whatsappLoadingId, setWhatsappLoadingId] = useState(null);
+  const [whatsAppTarget, setWhatsAppTarget] = useState(null);
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('all');
   const [currentPage, setCurrentPage] = useState(1);
@@ -69,6 +91,7 @@ export default function Receipts() {
   const [manualPdfLoading, setManualPdfLoading] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editingType, setEditingType] = useState(null); // 'manual' | 'customer' | null
+  const [editingServices, setEditingServices] = useState([]);
 
   const { data = null, isLoading: loading, isFetching: refreshing, refetch } = useQuery({
     queryKey: ['receipts'],
@@ -121,28 +144,8 @@ export default function Receipts() {
   };
 
   // ── Send receipt PDF via WhatsApp ──────────────────────────────────────
-  const handleSendWhatsApp = async (customerId) => {
-    setWhatsappLoadingId(customerId);
-    try {
-      const res = await api.post(`/receipts/${customerId}/send-whatsapp`);
-      toast.success(res.data?.message || 'Receipt sent via WhatsApp!');
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to send via WhatsApp.');
-    } finally {
-      setWhatsappLoadingId(null);
-    }
-  };
-
-  const handleSendManualWhatsApp = async (receiptId) => {
-    setWhatsappLoadingId(receiptId);
-    try {
-      const res = await api.post(`/receipts/manual/${receiptId}/send-whatsapp`);
-      toast.success(res.data?.message || 'Receipt sent via WhatsApp!');
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to send via WhatsApp.');
-    } finally {
-      setWhatsappLoadingId(null);
-    }
+  const handleOpenWhatsAppModal = (row) => {
+    setWhatsAppTarget(row);
   };
 
   // ── Manual receipt form helpers ─────────────────────────────────────────
@@ -164,7 +167,13 @@ export default function Receipts() {
     });
   };
 
-  const openModal = useCallback(() => { setEditingId(null); setEditingType(null); setForm(EMPTY_FORM); setShowModal(true); }, []);
+  const openModal = useCallback(() => {
+    setEditingId(null);
+    setEditingType(null);
+    setEditingServices([]);
+    setForm(EMPTY_FORM);
+    setShowModal(true);
+  }, []);
   const closeModal = () => { if (manualPdfLoading) return; setShowModal(false); };
 
   // Pre-fill the modal with an existing receipt's data so the user can edit
@@ -179,6 +188,7 @@ export default function Receipts() {
     const otherValue = parts.find((s) => !SERVICE_OPTIONS.includes(s)) || '';
     setEditingId(receipt.id);
     setEditingType(receipt.type === 'manual' ? 'manual' : 'customer');
+    setEditingServices(receipt.type === 'manual' ? [] : getCustomerServiceEntries(receipt));
     setForm({
       name: receipt.name || '',
       contact_number: receipt.contact_number || '',
@@ -299,12 +309,19 @@ export default function Receipts() {
     if (activeFilter !== 'all' && c.type !== activeFilter) return false;
     if (!search) return true;
     const q = search.toLowerCase();
+    const serviceMatch = c.type === 'manual'
+      ? (c.service || '').toLowerCase().includes(q)
+      : getCustomerServiceEntries(c).some(
+        (s) =>
+          (s.label || '').toLowerCase().includes(q) ||
+          (s.details || '').toLowerCase().includes(q),
+      );
     return (
       c.name.toLowerCase().includes(q) ||
       (c.broker_name || '').toLowerCase().includes(q) ||
       (c.contact_number || '').includes(q) ||
       (c.vehicle_number || '').toLowerCase().includes(q) ||
-      (c.service || '').toLowerCase().includes(q)
+      serviceMatch
     );
   });
 
@@ -423,11 +440,11 @@ export default function Receipts() {
                     <td>
                       {c.type !== 'manual' ? (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                          {(c.categories && c.categories.length ? c.categories : [c.category])
-                            .filter(Boolean)
-                            .map((cat) => (
-                              <span key={cat} className="badge badge-info">{CATEGORY_LABELS[cat] || cat}</span>
-                            ))}
+                          {getCustomerServiceEntries(c).map((entry) => (
+                            <span key={entry.key} className={`badge ${c.type === 'broker' ? 'badge-indigo' : 'badge-info'}`}>
+                              {entry.label}
+                            </span>
+                          ))}
                         </div>
                       ) : (
                         /* Highlighted badges for Manual Receipts — one per service */
@@ -479,18 +496,14 @@ export default function Receipts() {
                     <td style={{ textAlign: 'center' }}>
                       <button
                         className="btn btn-ghost btn-sm"
-                        onClick={() => c.type === 'manual' ? handleSendManualWhatsApp(c.id) : handleSendWhatsApp(c.id)}
-                        disabled={whatsappLoadingId === c.id || !c.contact_number}
-                        title={!c.contact_number ? 'No phone number on file' : 'Send receipt via WhatsApp'}
+                        onClick={() => handleOpenWhatsAppModal(c)}
+                        disabled={!c.contact_number}
+                        title={!c.contact_number ? 'No phone number on file' : 'Preview & send receipt via WhatsApp'}
                         style={{ color: '#25D366' }}
                       >
-                        {whatsappLoadingId === c.id ? (
-                          <span className="spinner" style={{ borderColor: 'rgba(37,211,102,0.2)', borderTopColor: '#25D366', width: 12, height: 12 }} />
-                        ) : (
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-                          </svg>
-                        )}
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                          <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
+                        </svg>
                       </button>
                     </td>
                     <td style={{ textAlign: 'center' }}>
@@ -577,6 +590,47 @@ export default function Receipts() {
                     </div>
                   )}
                 </div>
+
+                {editingType === 'customer' && editingServices.length > 0 && (
+                  <div style={{ marginBottom: 18 }}>
+                    <p style={{ fontWeight: 600, color: '#1e3a5f', fontSize: 13, marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Services Used ({editingServices.length})
+                    </p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {editingServices.map((entry) => (
+                        <div
+                          key={entry.key}
+                          style={{
+                            padding: '10px 12px',
+                            borderRadius: 8,
+                            background: '#f8fafc',
+                            border: '1px solid #e2e8f0',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 4,
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 700, color: '#0f294a', fontSize: 13.5 }}>{entry.label}</span>
+                            {(entry.start_date || entry.end_date) && (
+                              <span style={{ fontSize: 12, color: '#475569' }}>
+                                {[
+                                  entry.start_date ? `Start: ${formatShortDate(entry.start_date)}` : null,
+                                  entry.end_date ? `Expiry: ${formatShortDate(entry.end_date)}` : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' • ')}
+                              </span>
+                            )}
+                          </div>
+                          {entry.details && (
+                            <div style={{ fontSize: 12, color: '#64748b' }}>{entry.details}</div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {editingType !== 'customer' && (
                   <div style={{ marginBottom: 18 }}>
@@ -714,6 +768,31 @@ export default function Receipts() {
           </div>
         </div>
       )}
+
+      <WhatsAppSendModal
+        open={Boolean(whatsAppTarget)}
+        title="Send Receipt via WhatsApp"
+        subtitle={whatsAppTarget?.type === 'manual' ? 'Manual Receipt PDF' : 'Customer Receipt PDF'}
+        isReceipt
+        previewUrl={
+          whatsAppTarget
+            ? whatsAppTarget.type === 'manual'
+              ? `/receipts/manual/${whatsAppTarget.id}/whatsapp-preview`
+              : `/receipts/${whatsAppTarget.id}/whatsapp-preview`
+            : ''
+        }
+        sendUrl={
+          whatsAppTarget
+            ? whatsAppTarget.type === 'manual'
+              ? `/receipts/manual/${whatsAppTarget.id}/send-whatsapp`
+              : `/receipts/${whatsAppTarget.id}/send-whatsapp`
+            : ''
+        }
+        onSent={(resData) => {
+          toast.success(resData?.message || 'Receipt sent via WhatsApp!');
+        }}
+        onClose={() => setWhatsAppTarget(null)}
+      />
     </div>
   );
 }

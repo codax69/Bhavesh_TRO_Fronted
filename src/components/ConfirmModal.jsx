@@ -9,6 +9,7 @@ export default function ConfirmModal({
   title = 'Confirm Delete',
   message,
   confirmLabel = 'Delete',
+  loadingLabel = 'Deleting...',
   cancelLabel = 'Cancel',
   loading = false,
   onConfirm,
@@ -138,7 +139,7 @@ export default function ConfirmModal({
                     height: 14,
                   }}
                 />
-                Deleting...
+                {loadingLabel}
               </>
             ) : (
               confirmLabel

@@ -864,6 +864,10 @@ tbody tr.expiring:hover td {
   padding: 16px;
 }
 
+.modal-overlay::backdrop {
+  background: transparent;
+}
+
 .modal {
   background: #fff;
   border-radius: 16px;

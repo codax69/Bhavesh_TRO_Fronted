@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
 import { toast } from 'sonner';
 import { exportRowsToXlsx } from '../utils/exportExcel';
@@ -51,6 +51,7 @@ export default function Customers() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { setHeaderActions } = useLayout();
 
   // Register the "Add Customer" action into the shared top bar
@@ -97,6 +98,16 @@ export default function Customers() {
     refetchInterval: 30_000,
   });
 
+  const invalidateRelated = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['customers'] });
+    queryClient.invalidateQueries({ queryKey: ['customers-trash'] });
+    queryClient.invalidateQueries({ queryKey: ['brokers'] });
+    queryClient.invalidateQueries({ queryKey: ['category'] });
+    queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    queryClient.invalidateQueries({ queryKey: ['receipts'] });
+    queryClient.invalidateQueries({ queryKey: ['remarks'] });
+  }, [queryClient]);
+
   const loadCustomers = useCallback(async () => {
     const res = await refetch();
     if (res.isError) {
@@ -108,6 +119,11 @@ export default function Customers() {
     setCurrentPage(1);
   }, [debouncedSearch, monthFrom, monthTo]);
 
+  useEffect(() => {
+    const maxPage = Math.max(1, Math.ceil(customers.length / ITEMS_PER_PAGE));
+    setCurrentPage((prev) => Math.min(prev, maxPage));
+  }, [customers.length]);
+
   const handleDelete = (id, name) => {
     setDeleteTarget({ id, name });
   };
@@ -117,11 +133,11 @@ export default function Customers() {
     setDeleting(true);
     try {
       await api.delete(`/customers/${deleteTarget.id}`);
-      toast.success('Customer deleted');
+      toast.success('Customer moved to trash');
       setDeleteTarget(null);
-      loadCustomers();
-    } catch {
-      toast.error('Delete failed');
+      invalidateRelated();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Delete failed');
     } finally {
       setDeleting(false);
     }
@@ -353,7 +369,7 @@ export default function Customers() {
                     <td>
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/customers/${c.id}/edit`)}>Edit</button>
-                        <button className="btn btn-danger-ghost btn-sm" onClick={() => handleDelete(c.id, c.name)} title="Delete">
+                        <button className="btn btn-danger-ghost btn-sm" onClick={() => handleDelete(c.id, c.name)} title="Move to Trash">
                           <svg width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                             <polyline points="3 6 5 6 21 6" />
                             <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
@@ -471,8 +487,10 @@ export default function Customers() {
 
       <ConfirmModal
         open={Boolean(deleteTarget)}
-        title="Delete Customer"
-        message={deleteTarget ? `Delete customer "${deleteTarget.name}"? This cannot be undone.` : ''}
+        title="Move Customer to Trash"
+        message={deleteTarget ? `Move customer "${deleteTarget.name}" to Trash? You can restore it later from Trash.` : ''}
+        confirmLabel="Move to Trash"
+        loadingLabel="Moving..."
         loading={deleting}
         onConfirm={confirmDelete}
         onClose={() => !deleting && setDeleteTarget(null)}

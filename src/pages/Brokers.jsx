@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
 import { toast } from 'sonner';
 import { exportRowsToXlsx } from '../utils/exportExcel';
@@ -58,6 +58,7 @@ export default function Brokers() {
     const [savingRemark, setSavingRemark] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState(null);
     const [deleting, setDeleting] = useState(false);
+    const queryClient = useQueryClient();
     const navigate = useNavigate();
     const { setHeaderActions } = useLayout();
 
@@ -125,9 +126,13 @@ export default function Brokers() {
         setDeleting(true);
         try {
             await api.delete(`/customers/${deleteTarget.id}`);
-            toast.success('Broker record deleted');
+            toast.success('Broker record moved to trash');
             setDeleteTarget(null);
-            loadBrokers();
+            queryClient.invalidateQueries({ queryKey: ['brokers'] });
+            queryClient.invalidateQueries({ queryKey: ['customers-trash'] });
+            queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+            queryClient.invalidateQueries({ queryKey: ['receipts'] });
+            queryClient.invalidateQueries({ queryKey: ['remarks'] });
         } catch {
             toast.error('Delete failed');
         } finally {
@@ -539,8 +544,10 @@ export default function Brokers() {
 
             <ConfirmModal
                 open={Boolean(deleteTarget)}
-                title="Delete Broker Record"
-                message={deleteTarget ? `Delete broker record "${deleteTarget.name}"? This cannot be undone.` : ''}
+                title="Move Broker Record to Trash"
+                message={deleteTarget ? `Move broker record "${deleteTarget.name}" to Trash? You can restore it later from Trash.` : ''}
+                confirmLabel="Move to Trash"
+                loadingLabel="Moving..."
                 loading={deleting}
                 onConfirm={confirmDelete}
                 onClose={() => !deleting && setDeleteTarget(null)}

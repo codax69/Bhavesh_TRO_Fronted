@@ -1,10 +1,11 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
 import { toast } from 'sonner';
 import ConfirmModal from '../components/ConfirmModal';
 import Pagination from '../components/Pagination';
+import WhatsAppSendModal from '../components/WhatsAppSendModal';
 
 // Quick presets for the days-wise expiry filter
 const DAY_PRESETS = [7, 15, 30, 45, 60, 90];
@@ -123,7 +124,7 @@ function isExpiringSoon(dateStr, days = 30) {
 
 export default function CategoryPage({ category }) {
   const config = CATEGORY_CONFIG[category];
-  const [sendingId, setSendingId] = useState(null);
+  const [whatsAppTarget, setWhatsAppTarget] = useState(null);
   const [filter, setFilter] = useState('all');
   const [daysFilter, setDaysFilter] = useState(null);
   const [customDays, setCustomDays] = useState('');
@@ -132,6 +133,7 @@ export default function CategoryPage({ category }) {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const { data: customers = [], isLoading: loading, isFetching: refreshing, isError, isPlaceholderData, refetch } = useQuery({
     queryKey: ['category', category],
@@ -156,20 +158,8 @@ export default function CategoryPage({ category }) {
     setCurrentPage(1);
   }, [filter, daysFilter, customDays]);
 
-  const handleSend = async (customer) => {
-    setSendingId(customer.id);
-    try {
-      const res = await api.post(`/customers/${customer.id}/send-reminder`, { category });
-      if (res.data?.log_persisted === false) {
-        toast.warning(res.data.message);
-      } else {
-        toast.success(res.data?.message || `Reminder sent to ${customer.name} via WhatsApp!`);
-      }
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to send WhatsApp reminder');
-    } finally {
-      setSendingId(null);
-    }
+  const handleSend = (customer) => {
+    setWhatsAppTarget(customer);
   };
 
   const handleDelete = (customer) => {
@@ -181,9 +171,14 @@ export default function CategoryPage({ category }) {
     setDeleting(true);
     try {
       await api.delete(`/customers/${deleteTarget.id}`);
-      toast.success('Customer deleted');
+      toast.success('Customer moved to trash');
       setDeleteTarget(null);
-      load();
+      queryClient.invalidateQueries({ queryKey: ['category', category] });
+      queryClient.invalidateQueries({ queryKey: ['customers'] });
+      queryClient.invalidateQueries({ queryKey: ['customers-trash'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['receipts'] });
+      queryClient.invalidateQueries({ queryKey: ['remarks'] });
     } catch (error) {
       toast.error(error.response?.data?.message || 'Delete failed');
     } finally {
@@ -441,19 +436,12 @@ export default function CategoryPage({ category }) {
                         <button
                           className={`btn btn-sm ${expiring ? 'btn-accent' : 'btn-ghost'}`}
                           onClick={() => handleSend(c)}
-                          disabled={sendingId === c.id}
-                          title={`Send WhatsApp reminder to ${c.name}`}
+                          title={`Preview & send WhatsApp reminder to ${c.name}`}
                         >
-                          {sendingId === c.id ? (
-                            <span className="spinner" style={{ borderColor: 'rgba(0,0,0,0.2)', borderTopColor: 'currentColor' }} />
-                          ) : (
-                            <>
-                              <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.49 2 2 0 0 1 3.6 1.28h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 9c1.06 1.88 2.6 3.45 4.5 4.56l1.88-1.88a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7a2 2 0 0 1 1.72 2z" />
-                              </svg>
-                              Send
-                            </>
-                          )}
+                          <svg width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.49 2 2 0 0 1 3.6 1.28h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 9c1.06 1.88 2.6 3.45 4.5 4.56l1.88-1.88a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7a2 2 0 0 1 1.72 2z" />
+                          </svg>
+                          Send
                         </button>
                       </td>
                       <td>
@@ -488,11 +476,30 @@ export default function CategoryPage({ category }) {
 
       <ConfirmModal
         open={Boolean(deleteTarget)}
-        title="Delete Customer"
-        message={deleteTarget ? `Delete customer "${deleteTarget.name}"? This cannot be undone.` : ''}
+        title="Move Customer to Trash"
+        message={deleteTarget ? `Move customer "${deleteTarget.name}" to Trash? You can restore it later from Trash.` : ''}
+        confirmLabel="Move to Trash"
+        loadingLabel="Moving..."
         loading={deleting}
         onConfirm={confirmDelete}
         onClose={() => !deleting && setDeleteTarget(null)}
+      />
+
+      <WhatsAppSendModal
+        open={Boolean(whatsAppTarget)}
+        title="Send WhatsApp Reminder"
+        subtitle={config.title}
+        previewUrl={whatsAppTarget ? `/customers/${whatsAppTarget.id}/reminder-preview?category=${encodeURIComponent(category)}` : ''}
+        sendUrl={whatsAppTarget ? `/customers/${whatsAppTarget.id}/send-reminder` : ''}
+        sendPayload={{ category }}
+        onSent={(resData) => {
+          if (resData?.log_persisted === false) {
+            toast.warning(resData.message);
+          } else {
+            toast.success(resData?.message || `Reminder sent to ${whatsAppTarget?.name} via WhatsApp!`);
+          }
+        }}
+        onClose={() => setWhatsAppTarget(null)}
       />
     </div>
   );

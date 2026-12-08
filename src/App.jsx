@@ -20,6 +20,8 @@ const CategoryPage = lazy(() => import('./pages/CategoryPage'));
 const Receipts = lazy(() => import('./pages/Receipts'));
 const Remarks = lazy(() => import('./pages/Remarks'));
 const AddCustomer = lazy(() => import('./pages/AddCustomer'));
+const WhatsAppTemplates = lazy(() => import('./pages/WhatsAppTemplates'));
+const Trash = lazy(() => import('./pages/Trash'));
 
 function PageLoader() {
   return (
@@ -121,6 +123,12 @@ function getPageHeader(pathname, adminName) {
   }
   if (pathname.startsWith('/remarks')) {
     return { title: 'Remarks', subtitle: 'Notes attached to customer records' };
+  }
+  if (pathname.startsWith('/whatsapp-templates')) {
+    return { title: 'WhatsApp Templates', subtitle: 'Customize renewal reminder messages and receipt PDF captions' };
+  }
+  if (pathname.startsWith('/trash')) {
+    return { title: 'Trash', subtitle: 'View, inspect, restore, or permanently delete trashed customers and brokers' };
   }
   if (pathname.startsWith('/auth/change-password')) {
     return { title: 'Change Password', subtitle: 'Update the password for your admin account' };
@@ -236,6 +244,16 @@ function AppRoutes() {
       <Route path="/remarks" element={
         <ProtectedRoute>
           <AppLayout><Remarks /></AppLayout>
+        </ProtectedRoute>
+      } />
+      <Route path="/whatsapp-templates" element={
+        <ProtectedRoute>
+          <AppLayout><WhatsAppTemplates /></AppLayout>
+        </ProtectedRoute>
+      } />
+      <Route path="/trash" element={
+        <ProtectedRoute>
+          <AppLayout><Trash /></AppLayout>
         </ProtectedRoute>
       } />
 
