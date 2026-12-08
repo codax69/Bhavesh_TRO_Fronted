@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '../services/api';
 import { toast } from 'sonner';
+import ConfirmModal from '../components/ConfirmModal';
 import Pagination from '../components/Pagination';
 import { useLayout } from '../context/LayoutContext';
 
@@ -16,6 +17,8 @@ export default function Remarks() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const { setHeaderActions } = useLayout();
 
   const { data: remarksData, isLoading: loading, isFetching: refreshing, refetch } = useQuery({
@@ -99,14 +102,22 @@ export default function Remarks() {
     }
   };
 
-  const handleDelete = async (r) => {
-    if (!window.confirm(`Delete this remark for "${r.customer_name}"? This cannot be undone.`)) return;
+  const handleDelete = (r) => {
+    setDeleteTarget(r);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     try {
-      await api.delete(`/remarks/${r.id}`);
+      await api.delete(`/remarks/${deleteTarget.id}`);
       toast.success('Remark deleted.');
+      setDeleteTarget(null);
       load(false);
     } catch {
       toast.error('Failed to delete remark.');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -282,6 +293,15 @@ export default function Remarks() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Delete Remark"
+        message={deleteTarget ? `Delete this remark for "${deleteTarget.customer_name}"? This cannot be undone.` : ''}
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onClose={() => !deleting && setDeleteTarget(null)}
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import api from '../services/api';
 import { toast } from 'sonner';
+import ConfirmModal from '../components/ConfirmModal';
 import Pagination from '../components/Pagination';
 
 // Quick presets for the days-wise expiry filter
@@ -128,6 +129,8 @@ export default function CategoryPage({ category }) {
   const [customDays, setCustomDays] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 10;
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
 
   const { data: customers = [], isLoading: loading, isFetching: refreshing, isError, isPlaceholderData, refetch } = useQuery({
@@ -169,14 +172,22 @@ export default function CategoryPage({ category }) {
     }
   };
 
-  const handleDelete = async (customer) => {
-    if (!window.confirm(`Delete customer "${customer.name}"? This cannot be undone.`)) return;
+  const handleDelete = (customer) => {
+    setDeleteTarget(customer);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     try {
-      await api.delete(`/customers/${customer.id}`);
+      await api.delete(`/customers/${deleteTarget.id}`);
       toast.success('Customer deleted');
+      setDeleteTarget(null);
       load();
     } catch (error) {
       toast.error(error.response?.data?.message || 'Delete failed');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -474,6 +485,15 @@ export default function CategoryPage({ category }) {
           />
         )}
       </div>
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Delete Customer"
+        message={deleteTarget ? `Delete customer "${deleteTarget.name}"? This cannot be undone.` : ''}
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onClose={() => !deleting && setDeleteTarget(null)}
+      />
     </div>
   );
 }

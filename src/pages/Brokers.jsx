@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import api from '../services/api';
 import { toast } from 'sonner';
 import { exportRowsToXlsx } from '../utils/exportExcel';
+import ConfirmModal from '../components/ConfirmModal';
 import Pagination from '../components/Pagination';
 import { useLayout } from '../context/LayoutContext';
 
@@ -55,6 +56,8 @@ export default function Brokers() {
     const [editingRemarkId, setEditingRemarkId] = useState(null);
     const [editingRemarkText, setEditingRemarkText] = useState('');
     const [savingRemark, setSavingRemark] = useState(false);
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deleting, setDeleting] = useState(false);
     const navigate = useNavigate();
     const { setHeaderActions } = useLayout();
 
@@ -113,14 +116,22 @@ export default function Brokers() {
         setCurrentPage(1);
     }, [debouncedSearch, monthFrom, monthTo]);
 
-    const handleDelete = async (id, name) => {
-        if (!window.confirm(`Delete broker record "${name}"? This cannot be undone.`)) return;
+    const handleDelete = (id, name) => {
+        setDeleteTarget({ id, name });
+    };
+
+    const confirmDelete = async () => {
+        if (!deleteTarget || deleting) return;
+        setDeleting(true);
         try {
-            await api.delete(`/customers/${id}`);
+            await api.delete(`/customers/${deleteTarget.id}`);
             toast.success('Broker record deleted');
+            setDeleteTarget(null);
             loadBrokers();
         } catch {
             toast.error('Delete failed');
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -525,6 +536,15 @@ export default function Brokers() {
                     </div>
                 </div>
             )}
+
+            <ConfirmModal
+                open={Boolean(deleteTarget)}
+                title="Delete Broker Record"
+                message={deleteTarget ? `Delete broker record "${deleteTarget.name}"? This cannot be undone.` : ''}
+                loading={deleting}
+                onConfirm={confirmDelete}
+                onClose={() => !deleting && setDeleteTarget(null)}
+            />
         </div>
     );
 }

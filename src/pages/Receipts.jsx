@@ -326,7 +326,7 @@ export default function Receipts() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 18 }}>
         {[
           { label: 'Grand Total', value: data?.summary?.grandTotal || 0, color: '#1e3a5f' },
-          { label: 'Total Collected', value: data?.summary?.grandPaid || 0, color: '#065f46' },
+          { label: 'Total Collection', value: data?.summary?.grandPaid || 0, color: '#065f46' },
           { label: 'Total Pending', value: data?.summary?.grandPending || 0, color: '#92400e' },
         ].map((item) => (
           <div key={item.label} className="stat-card" style={{ borderLeft: `4px solid ${item.color}` }}>

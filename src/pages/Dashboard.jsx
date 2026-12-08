@@ -212,7 +212,7 @@ export default function Dashboard() {
             bgColor="#d1fae5"
             icon={
               <svg width="22" height="22" fill="none" stroke="#059669" strokeWidth="2" viewBox="0 0 24 24">
-                <line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                <text x="12" y="18" textAnchor="middle" fontSize="18" fontWeight="600" fill="#059669" stroke="none">₹</text>
               </svg>
             }
           />

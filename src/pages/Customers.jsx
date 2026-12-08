@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import api from '../services/api';
 import { toast } from 'sonner';
 import { exportRowsToXlsx } from '../utils/exportExcel';
+import ConfirmModal from '../components/ConfirmModal';
 import Pagination from '../components/Pagination';
 import { useLayout } from '../context/LayoutContext';
 
@@ -47,6 +48,8 @@ export default function Customers() {
   const [editingRemarkId, setEditingRemarkId] = useState(null);
   const [editingRemarkText, setEditingRemarkText] = useState('');
   const [savingRemark, setSavingRemark] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const navigate = useNavigate();
   const { setHeaderActions } = useLayout();
 
@@ -105,14 +108,22 @@ export default function Customers() {
     setCurrentPage(1);
   }, [debouncedSearch, monthFrom, monthTo]);
 
-  const handleDelete = async (id, name) => {
-    if (!window.confirm(`Delete customer "${name}"? This cannot be undone.`)) return;
+  const handleDelete = (id, name) => {
+    setDeleteTarget({ id, name });
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     try {
-      await api.delete(`/customers/${id}`);
+      await api.delete(`/customers/${deleteTarget.id}`);
       toast.success('Customer deleted');
+      setDeleteTarget(null);
       loadCustomers();
     } catch {
       toast.error('Delete failed');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -457,6 +468,15 @@ export default function Customers() {
           </div>
         </div>
       )}
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Delete Customer"
+        message={deleteTarget ? `Delete customer "${deleteTarget.name}"? This cannot be undone.` : ''}
+        loading={deleting}
+        onConfirm={confirmDelete}
+        onClose={() => !deleting && setDeleteTarget(null)}
+      />
     </div>
   );
 }
