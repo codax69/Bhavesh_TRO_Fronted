@@ -15,6 +15,7 @@ const CATEGORY_LABELS = {
   puc: 'PUC',
   tax: 'Tax',
   license: 'License',
+  transfer: 'Transfer',
 };
 
 const CATEGORY_COLORS = {
@@ -24,6 +25,7 @@ const CATEGORY_COLORS = {
   puc: 'badge-info',
   tax: 'badge-danger',
   license: 'badge-danger',
+  transfer: 'badge-indigo',
 };
 
 const MONTH_LABELS = [

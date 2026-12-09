@@ -28,6 +28,7 @@ const CATEGORY_COLORS = {
   puc: 'badge-info',
   tax: 'badge-danger',
   license: 'badge-danger',
+  transfer: 'badge-indigo',
 };
 
 const CASE_TYPE_LABELS = {
@@ -520,7 +521,14 @@ export default function Trash() {
                     if (d.license_type) extra.push(`License Type: ${d.license_type}`);
                     if (d.license_number) extra.push(`License No: ${d.license_number}`);
                     if (d.license_dob) extra.push(`DOB: ${formatDate(d.license_dob)}`);
-                    const start = d[`${svc.key}_start`] || d.start_date;
+                    if (d.buyer_name) extra.push(`Buyer: ${d.buyer_name}`);
+                    if (d.seller_name) extra.push(`Seller: ${d.seller_name}`);
+                    if (d.rto_office) extra.push(`RTO Office: ${d.rto_office}`);
+                    if (d.hpt_hpa) {
+                      const hptLabel = d.hpt_hpa === 'both' ? 'HPT & HPA' : String(d.hpt_hpa).toUpperCase();
+                      extra.push(hptLabel);
+                    }
+                    const start = d[`${svc.key}_start`] || d.transfer_date || d.start_date;
                     const end = d[`${svc.key}_end`] || d.end_date;
 
                     return (

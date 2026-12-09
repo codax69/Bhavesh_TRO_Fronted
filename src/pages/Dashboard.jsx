@@ -90,6 +90,10 @@ const CATEGORY_CARDS = [
     icon: <path d="M2 7h20M2 7l2-4h16l2 4M4 7v14h16V7M7 13h.01M7 17h.01M11 13h6M11 17h6" />,
   },
   {
+    key: 'transfer', label: 'Transfer', color: '#4338ca', bg: '#e0e7ff', iconColor: '#4338ca',
+    icon: <path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4" />,
+  },
+  {
     key: 'manual', label: 'Manual', color: '#7f1d1d', bg: '#fee2e2', iconColor: '#b91c1c',
     icon: <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 12h6M9 16h6" />,
   },

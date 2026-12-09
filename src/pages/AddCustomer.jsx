@@ -12,6 +12,7 @@ const SERVICES = [
   { id: 'tax', label: 'Tax' },
   { id: 'permit', label: 'Permit' },
   { id: 'license', label: 'License' },
+  { id: 'transfer', label: 'Transfer' },
 ];
 
 export const BROKER_SERVICES = [
@@ -33,6 +34,7 @@ const categoryForService = {
   tax: 'tax',
   permit: 'permit',
   license: 'license',
+  transfer: 'transfer',
 };
 
 const serviceDates = {
@@ -42,6 +44,7 @@ const serviceDates = {
   tax: ['tax_start', 'tax_end'],
   permit: ['permit_start', 'permit_end'],
   license: ['license_start', 'license_end'],
+  transfer: ['transfer_date', null],
 };
 
 const serviceDetailFields = {
@@ -51,6 +54,7 @@ const serviceDetailFields = {
   tax: ['tax_start', 'tax_end'],
   permit: ['permit_start', 'permit_end'],
   license: ['license_type', 'license_number', 'license_dob', 'license_start', 'license_end'],
+  transfer: ['buyer_name', 'seller_name', 'transfer_date', 'rto_office', 'hpt_hpa'],
 };
 
 const INDIAN_MOBILE_REGEX = /^\d{10}$/;
@@ -319,6 +323,22 @@ export const TaxDetailsCard = ({ register }) => <SectionCard register={register}
 export const PermitDetailsCard = ({ register }) => <SectionCard register={register} title="Permit Details" description="Vehicle permit validity" fields={[
   { name: 'permit_start', label: 'Start Date', type: 'date' }, { name: 'permit_end', label: 'Expiry Date', type: 'date' },
 ]} />;
+export const TransferDetailsCard = ({ register }) => <SectionCard register={register} title="Transfer Details" description="Vehicle ownership transfer information" fields={[
+  { name: 'buyer_name', label: 'Buyer Name', placeholder: 'Buyer full name' },
+  { name: 'seller_name', label: 'Seller Name', placeholder: 'Seller full name' },
+  { name: 'transfer_date', label: 'Date', type: 'date' },
+  { name: 'rto_office', label: 'RTO Office', placeholder: 'e.g. GJ-01 Ahmedabad' },
+  {
+    name: 'hpt_hpa',
+    label: 'HPT or HPA',
+    options: [
+      { value: '', label: 'None' },
+      { value: 'hpt', label: 'HPT' },
+      { value: 'hpa', label: 'HPA' },
+      { value: 'both', label: 'HPT & HPA' },
+    ],
+  },
+]} />;
 export function LicenseDetailsCard({ register, licenseType, watch, setValue }) {
   const licenseStart = watch('license_start');
   const licenseEnd = watch('license_end');
@@ -414,6 +434,11 @@ export default function AddCustomer() {
       application_number: '',
       city: '',
       date_of_work: '',
+      buyer_name: '',
+      seller_name: '',
+      transfer_date: '',
+      rto_office: '',
+      hpt_hpa: '',
     },
   });
 
@@ -487,9 +512,15 @@ export default function AddCustomer() {
             const [startDateField, endDateField] = serviceDates[service] || [];
             const details = savedDetails[category] || {};
             const fields = serviceDetailFields[service] || [];
+            const isLegacyFitnessPuc = customer.category === 'fitness_puc' && (category === 'fitness' || category === 'puc');
+            const ownsTopLevelDates = customer.category === category || isLegacyFitnessPuc;
+            const legacyDetails = isLegacyFitnessPuc && !Object.keys(details).length ? (savedDetails.fitness_puc || {}) : {};
+            const fallbackStart = ownsTopLevelDates ? (legacyDetails.fitness_puc_start || legacyDetails.start_date || customer.start_date || '') : '';
+            const fallbackEnd = category === 'transfer' || !ownsTopLevelDates ? '' : (legacyDetails.fitness_puc_end || legacyDetails.end_date || customer.end_date || '');
             return [
               ...fields.map((field) => [field, details[field] || '']),
-              ...(startDateField ? [[startDateField, details[startDateField] || details.start_date || customer.start_date || ''], [endDateField, details[endDateField] || details.end_date || customer.end_date || '']] : []),
+              ...(startDateField ? [[startDateField, details[startDateField] || details.start_date || fallbackStart]] : []),
+              ...(endDateField ? [[endDateField, details[endDateField] || details.end_date || fallbackEnd]] : []),
             ];
           })),
         });
@@ -544,16 +575,16 @@ export default function AddCustomer() {
       const categories = [...new Set(services.map((service) => categoryForService[service]))];
       const service_details = services.reduce((allDetails, service) => {
         const category = categoryForService[service];
-        const [startDateField, endDateField] = serviceDates[service];
-        const details = Object.fromEntries(serviceDetailFields[service].map((field) => [field, data[field] || null]));
+        const [startDateField, endDateField] = serviceDates[service] || [];
+        const details = Object.fromEntries((serviceDetailFields[service] || []).map((field) => [field, data[field] || null]));
         const current = allDetails[category] || {};
         return {
           ...allDetails,
           [category]: {
             ...current,
             ...details,
-            start_date: current.start_date || data[startDateField] || null,
-            end_date: current.end_date || data[endDateField] || null,
+            start_date: current.start_date || (startDateField ? data[startDateField] : null) || null,
+            end_date: current.end_date || (endDateField ? data[endDateField] : null) || null,
           },
         };
       }, {});
@@ -677,6 +708,7 @@ export default function AddCustomer() {
                 {selectedServices.includes('tax') && <TaxDetailsCard register={register} />}
                 {selectedServices.includes('permit') && <PermitDetailsCard register={register} />}
                 {selectedServices.includes('license') && <LicenseDetailsCard register={register} licenseType={licenseType} watch={watch} setValue={setValue} />}
+                {selectedServices.includes('transfer') && <TransferDetailsCard register={register} />}
               </div>
             </>
           )}

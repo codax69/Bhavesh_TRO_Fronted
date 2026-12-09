@@ -35,6 +35,7 @@ const CATEGORY_LABELS = {
   tax: 'Tax',
   license: 'License',
   fitness_puc: 'Fitness / PUC',
+  transfer: 'Transfer',
   broker: 'Broker',
 };
 

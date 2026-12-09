@@ -54,6 +54,7 @@ const CATEGORY_HEADERS = {
   puc: { title: 'PUC', subtitle: 'Pollution Under Control certificate records' },
   tax: { title: 'Tax', subtitle: 'Road tax records' },
   license: { title: 'License', subtitle: 'Driving license records and renewal reminders' },
+  transfer: { title: 'Transfer', subtitle: 'Vehicle transfer records (Standard & Broker)' },
 };
 
 function greeting() {
@@ -234,6 +235,11 @@ function AppRoutes() {
       <Route path="/license" element={
         <ProtectedRoute>
           <AppLayout><CategoryPage category="license" /></AppLayout>
+        </ProtectedRoute>
+      } />
+      <Route path="/transfer" element={
+        <ProtectedRoute>
+          <AppLayout><CategoryPage category="transfer" /></AppLayout>
         </ProtectedRoute>
       } />
       <Route path="/receipts" element={
