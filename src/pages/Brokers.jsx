@@ -44,11 +44,18 @@ export default function Brokers() {
     const ITEMS_PER_PAGE = 10;
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
+    const [agentName, setAgentName] = useState('');
+    const [debouncedAgentName, setDebouncedAgentName] = useState('');
 
     useEffect(() => {
         const id = window.setTimeout(() => setDebouncedSearch(search), 250);
         return () => window.clearTimeout(id);
     }, [search]);
+
+    useEffect(() => {
+        const id = window.setTimeout(() => setDebouncedAgentName(agentName.trim()), 250);
+        return () => window.clearTimeout(id);
+    }, [agentName]);
     const [monthFrom, setMonthFrom] = useState('');
     const [monthTo, setMonthTo] = useState('');
 
@@ -86,10 +93,11 @@ export default function Brokers() {
     };
 
     const { data: brokers = [], isLoading: loading, isFetching: refreshing, isError, isPlaceholderData, refetch } = useQuery({
-        queryKey: ['brokers', { search: debouncedSearch, monthFrom, monthTo }],
+        queryKey: ['brokers', { search: debouncedSearch, agentName: debouncedAgentName, monthFrom, monthTo }],
         queryFn: async () => {
             const params = new URLSearchParams();
             if (debouncedSearch) params.set('search', debouncedSearch);
+            if (debouncedAgentName) params.set('rto_agent_name', debouncedAgentName);
             const from = monthFrom ? Number(monthFrom) : null;
             const to = monthTo ? Number(monthTo) : null;
             const effFrom = from && to && from > to ? String(to) : monthFrom;
@@ -115,7 +123,15 @@ export default function Brokers() {
 
     useEffect(() => {
         setCurrentPage(1);
-    }, [debouncedSearch, monthFrom, monthTo]);
+    }, [debouncedSearch, debouncedAgentName, monthFrom, monthTo]);
+
+    useEffect(() => {
+        const maxPage = Math.max(1, Math.ceil(brokers.length / ITEMS_PER_PAGE));
+        setCurrentPage((prev) => Math.min(prev, maxPage));
+    }, [brokers.length]);
+
+    const maxPage = Math.max(1, Math.ceil(brokers.length / ITEMS_PER_PAGE));
+    const safePage = Math.min(currentPage, maxPage);
 
     const handleDelete = (id, name) => {
         setDeleteTarget({ id, name });
@@ -141,7 +157,7 @@ export default function Brokers() {
     };
 
     const handleDownloadExcel = async () => {
-        if (isPlaceholderData || search !== debouncedSearch) return;
+        if (isPlaceholderData || search !== debouncedSearch || agentName.trim() !== debouncedAgentName) return;
         if (brokers.length === 0) {
             toast.error('No broker records to download.');
             return;
@@ -220,10 +236,19 @@ export default function Brokers() {
                 <div className="card-body" style={{ padding: '14px 20px', display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
                     <input
                         className="form-control"
-                        style={{ maxWidth: 280 }}
+                        style={{ maxWidth: 260 }}
                         placeholder="Search broker, customer, gadi, RTO, city..."
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
+                    />
+
+                    <input
+                        className="form-control"
+                        style={{ maxWidth: 190 }}
+                        placeholder="Filter by agent name..."
+                        aria-label="Filter by agent name"
+                        value={agentName}
+                        onChange={(e) => setAgentName(e.target.value)}
                     />
 
                     <select
@@ -278,7 +303,7 @@ export default function Brokers() {
                         className="btn btn-primary"
                         style={{ marginLeft: 'auto' }}
                         onClick={handleDownloadExcel}
-                        disabled={loading || isPlaceholderData || search !== debouncedSearch || brokers.length === 0}
+                        disabled={loading || isPlaceholderData || search !== debouncedSearch || agentName.trim() !== debouncedAgentName || brokers.length === 0}
                         title="Download broker records as Excel"
                     >
                         <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
@@ -343,7 +368,7 @@ export default function Brokers() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {brokers.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE).map((c) => (
+                                {brokers.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE).map((c) => (
                                     <tr key={c.id}>
                                         <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }} title={c.broker_name || undefined}>
                                             {c.broker_name || '—'}
@@ -367,7 +392,12 @@ export default function Brokers() {
                                             </div>
                                         </td>
                                         <td style={{ whiteSpace: 'nowrap' }}>{c.contact_number}</td>
-                                        <td style={{ whiteSpace: 'nowrap' }} title={c.rto_name || undefined}>{c.rto_name || '—'}</td>
+                                        <td style={{ whiteSpace: 'nowrap' }} title={c.rto_name || undefined}>
+                                            {c.rto_name || '—'}
+                                            {c.rto_agent_name && (
+                                                <div style={{ fontSize: 11, color: '#64748b' }}>Agent: {c.rto_agent_name}</div>
+                                            )}
+                                        </td>
                                         <td>
                                             {c.remarks_count > 0 ? (
                                                 <button
@@ -422,10 +452,12 @@ export default function Brokers() {
                 )}
                 {!loading && brokers.length > 0 && (
                     <Pagination
-                        currentPage={currentPage}
+                        currentPage={safePage}
                         totalItems={brokers.length}
                         pageSize={ITEMS_PER_PAGE}
-                        onPageChange={setCurrentPage}
+                        onPageChange={(page) => {
+                            if (!isPlaceholderData) setCurrentPage(page);
+                        }}
                     />
                 )}
             </div>

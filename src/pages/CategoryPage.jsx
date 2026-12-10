@@ -304,6 +304,7 @@ export default function CategoryPage({ category }) {
   const [filter, setFilter] = useState('all');
   const [paymentFilter, setPaymentFilter] = useState('all');
   const [search, setSearch] = useState('');
+  const [agentFilter, setAgentFilter] = useState('');
   const [daysFilter, setDaysFilter] = useState(null);
   const [customDays, setCustomDays] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -316,11 +317,22 @@ export default function CategoryPage({ category }) {
   const { data: customers = [], isLoading: loading, isFetching: refreshing, isError, isPlaceholderData, refetch } = useQuery({
     queryKey: ['category', category, isTransfer],
     queryFn: async () => {
-      const params = isTransfer
+      const baseParams = isTransfer
         ? { category, include_brokers: 'true', page_size: 10000 }
         : { category, page_size: 10000 };
-      const res = await api.get('/customers', { params });
-      return res.data.data;
+      const all = [];
+      let page = 1;
+      while (true) {
+        const res = await api.get('/customers', { params: { ...baseParams, page } });
+        const rows = Array.isArray(res.data?.data) ? res.data.data : [];
+        all.push(...rows);
+        const total = typeof res.data?.total === 'number' ? res.data.total : all.length;
+        if (!res.data?.next || rows.length === 0 || all.length >= total) {
+          break;
+        }
+        page += 1;
+      }
+      return all;
     },
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
@@ -337,6 +349,7 @@ export default function CategoryPage({ category }) {
     setFilter('all');
     setPaymentFilter('all');
     setSearch('');
+    setAgentFilter('');
     setDaysFilter(null);
     setCustomDays('');
     setCurrentPage(1);
@@ -344,7 +357,7 @@ export default function CategoryPage({ category }) {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filter, paymentFilter, search, daysFilter, customDays]);
+  }, [filter, paymentFilter, search, agentFilter, daysFilter, customDays]);
 
   const handleSend = (customer) => {
     setWhatsAppTarget(customer);
@@ -399,6 +412,7 @@ export default function CategoryPage({ category }) {
     : 0;
 
   const trimmedSearch = search.trim().toLowerCase();
+  const trimmedAgent = agentFilter.trim().toLowerCase();
   const filteredCustomers = isTransfer
     ? customers.filter((c) => {
       if (filter === 'standard' && c.is_broker) return false;
@@ -406,6 +420,7 @@ export default function CategoryPage({ category }) {
       const pending = parseFloat(c.amount_pending || 0);
       if (paymentFilter === 'pending' && pending <= 0) return false;
       if (paymentFilter === 'paid' && pending > 0) return false;
+      if (trimmedAgent && !(c.rto_agent_name || '').toLowerCase().includes(trimmedAgent)) return false;
       if (trimmedSearch && !matchesTransferSearch(c, trimmedSearch)) return false;
       return true;
     })
@@ -430,9 +445,10 @@ export default function CategoryPage({ category }) {
     setFilter('all');
     setPaymentFilter('all');
     setSearch('');
+    setAgentFilter('');
   };
 
-  const hasTransferFilter = isTransfer && (filter !== 'all' || paymentFilter !== 'all' || trimmedSearch !== '');
+  const hasTransferFilter = isTransfer && (filter !== 'all' || paymentFilter !== 'all' || trimmedSearch !== '' || trimmedAgent !== '');
 
   const FILTER_LABELS = { all: config.title, active: 'Active', expiring: 'Expiring', expired: 'Expired', standard: 'Standard', broker: 'Broker' };
   const activeFilterLabel = isTransfer
@@ -592,10 +608,19 @@ export default function CategoryPage({ category }) {
             <input
               type="text"
               className="form-control"
-              style={{ flex: '1 1 240px', maxWidth: 340 }}
+              style={{ flex: '1 1 220px', maxWidth: 300 }}
               placeholder="Search name, contact, vehicle, buyer, seller, broker, RTO, app no..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+            />
+            <input
+              type="text"
+              className="form-control"
+              style={{ maxWidth: 190 }}
+              placeholder="Filter by agent name..."
+              aria-label="Filter by agent name"
+              value={agentFilter}
+              onChange={(e) => setAgentFilter(e.target.value)}
             />
             <select
               className="form-control"
